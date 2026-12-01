@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Shine Auto Launcher"
 include(":app")
+include(":gpshelper")
