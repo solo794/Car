@@ -48,14 +48,17 @@ class SenderService : Service() {
             if (android.os.Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         )
         val code = getSharedPreferences(Bridge.PREFS, MODE_PRIVATE).getString("code", "") ?: ""
+        Bridge.log("إرسال: بدأ، البورت ${Bridge.PORT}")
         Bridge.senderStatus = "مستني الشاشة تتصل…"
         try {
             lm = getSystemService(LOCATION_SERVICE) as LocationManager
             lm!!.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener)
         } catch (e: SecurityException) {
             Bridge.senderStatus = "محتاج صلاحية الموقع"
+            Bridge.log("إرسال: SecurityException $e")
         } catch (e: Exception) {
             Bridge.senderStatus = "الـ GPS مش متاح: ${e.message}"
+            Bridge.log("إرسال: خطأ GPS $e")
         }
         Thread { acceptLoop(code) }.apply { isDaemon = true }.start()
         return START_NOT_STICKY
@@ -69,7 +72,7 @@ class SenderService : Service() {
                 Thread { handshake(sock, code) }.apply { isDaemon = true }.start()
             }
         } catch (e: Exception) {
-            if (running) Bridge.senderStatus = "خطأ في السيرفر: ${e.message}"
+            if (running) { Bridge.senderStatus = "خطأ في السيرفر: ${e.message}"; Bridge.log("إرسال: $e") }
         }
     }
 
@@ -77,7 +80,11 @@ class SenderService : Service() {
         try {
             sock.soTimeout = 5000
             val first = BufferedReader(InputStreamReader(sock.getInputStream())).readLine()
-            if (first != "HELLO $code") { sock.close(); return }
+            if (first != "HELLO $code") {
+                Bridge.log("إرسال: رفض اتصال من ${sock.inetAddress?.hostAddress} (الكود غلط: '$first')")
+                sock.close(); return
+            }
+            Bridge.log("إرسال: قبل اتصال من ${sock.inetAddress?.hostAddress}")
             sock.soTimeout = 0
             clients.add(sock.getOutputStream())
             Bridge.senderStatus = "الشاشة متصلة (${clients.size})"
@@ -87,7 +94,10 @@ class SenderService : Service() {
         }
     }
 
+    private var fixes = 0
+
     private fun push(l: Location) {
+        if (fixes++ == 0 || fixes % 60 == 0) Bridge.log("إرسال: موقع #$fixes ${l.latitude},${l.longitude} دقة=${l.accuracy}")
         val line = JSONObject()
             .put("lat", l.latitude).put("lon", l.longitude)
             .put("alt", if (l.hasAltitude()) l.altitude else 0.0)

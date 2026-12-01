@@ -38,6 +38,7 @@ class ReceiverService : Service() {
             this, 2, "مساعد الـ GPS – استقبال", "بياخد الموقع من الموبايل",
             if (android.os.Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
         )
+        Bridge.log("استقبال: بدأ")
         lm = getSystemService(LOCATION_SERVICE) as LocationManager
         Thread { loop() }.apply { isDaemon = true }.start()
         return START_NOT_STICKY
@@ -53,9 +54,11 @@ class ReceiverService : Service() {
         true
     } catch (e: SecurityException) {
         Bridge.receiverStatus = "اختار التطبيق ده في Select mock location app الأول"
+        Bridge.log("استقبال: addTestProvider رفض: $e")
         false
     } catch (e: Exception) {
         Bridge.receiverStatus = "مشكلة في الموقع الوهمي: ${e.message}"
+        Bridge.log("استقبال: خطأ موقع وهمي $e")
         false
     }
 
@@ -75,18 +78,24 @@ class ReceiverService : Service() {
                 val r = BufferedReader(InputStreamReader(s.getInputStream()))
                 while (running) {
                     val line = r.readLine() ?: break
+                    if (injected++ == 0) Bridge.log("استقبال: أول موقع وصل: $line")
                     inject(JSONObject(line))
                     Bridge.receiverStatus = "✅ بيستقبل الموقع من $host"
                 }
                 Bridge.receiverStatus = "الاتصال اتقفل (الكود غلط أو الموبايل وقّف الإرسال)"
             } catch (e: Exception) {
-                if (running) Bridge.receiverStatus = "مش قادر يتصل بـ $host (الإرسال شغال على الموبايل؟)"
+                if (running) {
+                    Bridge.receiverStatus = "مش قادر يتصل بـ $host (الإرسال شغال على الموبايل؟)"
+                    Bridge.log("استقبال: فشل الاتصال $e")
+                }
             } finally {
                 runCatching { sock?.close() }
             }
             sleep(2000)
         }
     }
+
+    private var injected = 0
 
     private fun inject(j: JSONObject) {
         for (p in providers) {
@@ -100,7 +109,10 @@ class ReceiverService : Service() {
                 elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
             }
             try { lm.setTestProviderLocation(p, l) }
-            catch (e: SecurityException) { Bridge.receiverStatus = "اختار التطبيق كـ Mock location app"; return }
+            catch (e: SecurityException) {
+                Bridge.receiverStatus = "اختار التطبيق كـ Mock location app"
+                Bridge.log("استقبال: setTestProviderLocation رفض $e"); return
+            }
         }
     }
 

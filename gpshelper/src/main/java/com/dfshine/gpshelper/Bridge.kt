@@ -14,9 +14,23 @@ object Bridge {
     const val CHANNEL = "gps_bridge"
 
     @Volatile var senderStatus: String = "متوقف"
+        set(v) { if (v != field) { field = v; log("إرسال: $v") } }
     @Volatile var receiverStatus: String = "متوقف"
+        set(v) { if (v != field) { field = v; log("استقبال: $v") } }
     @Volatile var senderRunning = false
     @Volatile var receiverRunning = false
+
+    private val lines = ArrayDeque<String>()
+    private val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+
+    /** Timestamped ring buffer shown in the UI and included in the shareable report. */
+    @Synchronized fun log(msg: String) {
+        lines.addLast(fmt.format(java.util.Date()) + "  " + msg)
+        while (lines.size > 300) lines.removeFirst()
+    }
+
+    @Synchronized fun dump(): String = lines.joinToString("\n")
+    @Synchronized fun tail(n: Int): String = lines.toList().takeLast(n).joinToString("\n")
 
     fun startForegroundCompat(s: Service, id: Int, title: String, text: String, type: Int) {
         val nm = s.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
